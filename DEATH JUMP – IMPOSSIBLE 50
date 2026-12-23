@@ -1,0 +1,478 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>DEVIL TRAP - IMPOSSIBLE 50</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#080810;color:white;
+ font-family:Arial;text-align:center;
+ overflow:hidden;touch-action:none
+}
+h2{color:#ff3030;letter-spacing:4px;margin:10px}
+#info{font-size:14px;color:#ddd;margin:8px}
+canvas{
+ display:block;width:100%;max-width:950px;
+ height:auto;margin:auto;
+ background:#11111d;border:2px solid #ff3030
+}
+#controls{
+ display:flex;justify-content:center;align-items:center;
+ gap:18px;padding:12px
+}
+button{
+ border:0;border-radius:12px;
+ background:#c51c2b;color:white;
+ padding:15px 23px;font-size:20px;
+ font-weight:bold;touch-action:none
+}
+button:active{background:#ff6060}
+#message{color:#ff5555;font-weight:bold}
+#menu{
+ position:fixed;inset:0;background:#080810ee;
+ display:flex;flex-direction:column;
+ align-items:center;justify-content:center;
+ z-index:5;padding:20px
+}
+#menu h1{color:#ff3030;font-size:34px}
+#menu p{line-height:1.7}
+#menu button{margin:8px}
+.small{font-size:12px;color:#aaa}
+</style>
+</head>
+<body>
+
+<h2>DEVIL TRAP</h2>
+<div id="info">
+ LEVEL: <span id="lv">1</span>/50
+ &nbsp; | &nbsp; DEATHS: <span id="deaths">0</span>
+</div>
+
+<canvas id="game" width="900" height="500"></canvas>
+
+<div id="controls">
+<button id="left">◀</button>
+<button id="jump">JUMP</button>
+<button id="right">▶</button>
+</div>
+<p id="message">REACH THE RED DOOR!</p>
+<p class="small">PC: Arrow Keys / A,D + Space</p>
+
+<div id="menu">
+<h1>DEVIL TRAP</h1>
+<p>IMPOSSIBLE 50 LEVELS</p>
+<p>50 Levels • Hidden Traps • Deadly Spikes<br>Moving Saws • Fake Floors</p>
+<button id="start">START GAME</button>
+<p class="small">Can you survive all 50 levels?</p>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+const W=900,H=500;
+
+let level=1,deaths=0;
+let player,platforms,spikes,saws;
+let keys={left:false,right:false};
+let particles=[];
+let state="menu";
+let frame=0;
+let checkpoint=1;
+let shake=0;
+let door={x:840,y:390,w:35,h:50};
+
+function rand(seed){
+ let x=Math.sin(seed*127.1)*43758.5453;
+ return x-Math.floor(x);
+}
+
+function createLevel(){
+ player={
+ x:40,y:350,w:27,h:38,
+ vx:0,vy:0,onGround:false
+ };
+
+ platforms=[
+ {x:0,y:440,w:900,h:60,type:"normal"}
+ ];
+
+ spikes=[];
+ saws=[];
+ frame=0;
+ door={x:840,y:390,w:35,h:50};
+
+ let difficulty=level;
+
+ // Floating platforms
+ let count=2+Math.floor(difficulty/9);
+
+ for(let i=0;i<count;i++){
+ let x=180+i*(550/count);
+ let y=340-rand(level*10+i)*100;
+
+ platforms.push({
+ x:x,y:y,w:85,h:15,type:"normal"
+ });
+ }
+
+ // Ground spikes
+ let obstacleCount=2+Math.floor(difficulty/5);
+
+ for(let i=0;i<obstacleCount;i++){
+ let x=170+i*(580/obstacleCount);
+ let width=30+rand(level*20+i)*25;
+
+ spikes.push({
+ x:x,y:415,w:width,h:25,
+ hidden:rand(level*40+i)>.45,
+ triggered:false
+ });
+ }
+
+ // Moving saws
+ let sawCount=Math.floor(difficulty/10);
+
+ for(let i=0;i<sawCount;i++){
+ let x=270+i*190;
+
+ saws.push({
+ x:x,y:315,w:30,
+ baseY:315,
+ phase:rand(level+i)*6,
+ speed:.025+difficulty*.0005
+ });
+ }
+
+ // Disappearing floor zones
+ if(level>=3){
+ platforms.push({
+ x:290,y:440,w:65,h:60,
+ type:"fake",gone:false
+ });
+ }
+
+ if(level>=8){
+ platforms.push({
+ x:590,y:440,w:60,h:60,
+ type:"fake",gone:false
+ });
+ }
+
+ // Extra hidden spike zone
+ if(level>=5){
+ spikes.push({
+ x:690,y:415,w:40,h:25,
+ hidden:true,triggered:false
+ });
+ }
+
+ // Higher difficulty traps
+ if(level>=15){
+ spikes.push({
+ x:410,y:415,w:48,h:25,
+ hidden:true,triggered:false
+ });
+ }
+
+ document.getElementById("lv").textContent=level;
+ document.getElementById("deaths").textContent=deaths;
+ document.getElementById("message").textContent="REACH THE RED DOOR!";
+}
+
+function rect(x,y,w,h,color){
+ ctx.fillStyle=color;
+ ctx.fillRect(x,y,w,h);
+}
+
+function drawSpike(s){
+ ctx.fillStyle="#ff2020";
+ let n=Math.max(1,Math.ceil(s.w/15));
+ for(let i=0;i<n;i++){
+ let x=s.x+i*15;
+ ctx.beginPath();
+ ctx.moveTo(x,s.y+s.h);
+ ctx.lineTo(x+7,s.y);
+ ctx.lineTo(x+15,s.y+s.h);
+ ctx.fill();
+ }
+}
+
+function draw(){
+ ctx.clearRect(0,0,W,H);
+
+ // Background
+ rect(0,0,W,H,"#11111d");
+
+ // Background decoration
+ ctx.fillStyle="#242438";
+ for(let i=0;i<15;i++){
+ ctx.fillRect(i*70,80+(i%3)*25,35,3);
+ }
+
+ // Floor and platforms
+ platforms.forEach(p=>{
+ if(p.gone)return;
+
+ if(p.type==="fake"){
+ rect(p.x,p.y,p.w,p.h,"#a34b4b");
+ }else{
+ rect(p.x,p.y,p.w,p.h,"#777788");
+ rect(p.x,p.y,p.w,5,"#aaaaaa");
+ }
+ });
+
+ // Spikes
+ spikes.forEach(s=>{
+ if(s.hidden && !s.triggered){
+ if(Math.abs(player.x-s.x)<75){
+ s.triggered=true;
+ }
+ }
+ if(!s.hidden || s.triggered){
+ drawSpike(s);
+ }
+ });
+
+ // Moving saws
+ saws.forEach(s=>{
+ ctx.save();
+ ctx.translate(s.x,s.y);
+ ctx.rotate(frame*.08);
+ ctx.fillStyle="#ddd";
+ for(let i=0;i<8;i++){
+ ctx.rotate(Math.PI/4);
+ ctx.beginPath();
+ ctx.moveTo(0,-20);
+ ctx.lineTo(6,-10);
+ ctx.lineTo(-6,-10);
+ ctx.fill();
+ }
+ ctx.beginPath();
+ ctx.arc(0,0,11,0,Math.PI*2);
+ ctx.fillStyle="#ff3030";
+ ctx.fill();
+ ctx.restore();
+ });
+
+ // Door
+ rect(door.x,door.y,door.w,door.h,"#ff2020");
+ rect(door.x+7,door.y+7,door.w-14,door.h-7,"#661020");
+ ctx.fillStyle="#fff";
+ ctx.fillRect(door.x+25,door.y+25,4,4);
+
+ // Player
+ rect(player.x,player.y,player.w,player.h,"#20dfff");
+ rect(player.x+16,player.y+8,5,5,"white");
+ rect(player.x+5,player.y+30,7,8,"#0088aa");
+
+ // Level difficulty
+ ctx.fillStyle="#fff";
+ ctx.font="14px Arial";
+ ctx.fillText("DIFFICULTY "+level+"/50",20,25);
+}
+
+function die(){
+ if(state!=="playing")return;
+ state="dead";
+ deaths++;
+ shake=15;
+ document.getElementById("deaths").textContent=deaths;
+ document.getElementById("message").textContent="YOU DIED! TAP JUMP TO RETRY";
+}
+
+function win(){
+ if(state!=="playing")return;
+ state="won";
+ document.getElementById("message").textContent=
+ level===50?"YOU BEAT THE DEVIL!":"LEVEL COMPLETE!";
+}
+
+function update(){
+ if(state!=="playing")return;
+
+ frame++;
+
+ let speed=4.3+level*.025;
+ player.vx=0;
+
+ if(keys.left)player.vx=-speed;
+ if(keys.right)player.vx=speed;
+
+ player.x+=player.vx;
+ player.x=Math.max(0,Math.min(W-player.w,player.x));
+
+ // Gravity
+ player.vy+=.65;
+ if(player.vy>15)player.vy=15;
+
+ let oldY=player.y;
+ player.y+=player.vy;
+ player.onGround=false;
+
+ // Platform collision
+ platforms.forEach(p=>{
+ if(p.gone)return;
+
+ if(player.x+player.w>p.x &&
+ player.x<p.x+p.w &&
+ oldY+player.h<=p.y+5 &&
+ player.y+player.h>=p.y &&
+ player.vy>=0){
+
+ player.y=p.y-player.h;
+ player.vy=0;
+ player.onGround=true;
+
+ if(p.type==="fake" && !p.gone){
+ if(level>=3){
+ p.gone=true;
+ }
+ }
+ }
+ });
+
+ // Spikes collision
+ spikes.forEach(s=>{
+ if((!s.hidden || s.triggered) &&
+ player.x+player.w>s.x+4 &&
+ player.x<s.x+s.w-4 &&
+ player.y+player.h>s.y+8 &&
+ player.y<s.y+s.h){
+ die();
+ }
+ });
+
+ // Saw movement
+ saws.forEach(s=>{
+ s.y=s.baseY+Math.sin(frame*s.speed+s.phase)*65;
+
+ let dx=player.x+player.w/2-s.x;
+ let dy=player.y+player.h/2-s.y;
+
+ if(Math.sqrt(dx*dx+dy*dy)<27){
+ die();
+ }
+ });
+
+ // Falling
+ if(player.y>H+20)die();
+
+ // Ceiling trap at harder levels
+ if(level>=20 && frame%500===0){
+ shake=8;
+ }
+
+ // Door
+ if(player.x+player.w>door.x &&
+ player.y+player.h>door.y &&
+ player.y<door.y+door.h){
+ win();
+ }
+}
+
+function loop(){
+ update();
+ draw();
+
+ if(shake>0){
+ shake--;
+ }
+
+ requestAnimationFrame(loop);
+}
+
+function jump(){
+ if(state==="menu"){
+ state="playing";
+ document.getElementById("menu").style.display="none";
+ createLevel();
+ return;
+ }
+
+ if(state==="dead"){
+ createLevel();
+ state="playing";
+ return;
+ }
+
+ if(state==="won"){
+ if(level===50){
+ level=1;
+ deaths=0;
+ checkpoint=1;
+ }else{
+ level++;
+ }
+ createLevel();
+ state="playing";
+ return;
+ }
+
+ if(state==="playing" && player.onGround){
+ player.vy=-13.5;
+ player.onGround=false;
+ }
+}
+
+// Touch controls
+function bindButton(id,key){
+ let b=document.getElementById(id);
+
+ b.addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ keys[key]=true;
+ });
+
+ b.addEventListener("pointerup",e=>{
+ e.preventDefault();
+ keys[key]=false;
+ });
+
+ b.addEventListener("pointerleave",()=>{
+ keys[key]=false;
+ });
+
+ b.addEventListener("pointercancel",()=>{
+ keys[key]=false;
+ });
+}
+
+bindButton("left","left");
+bindButton("right","right");
+
+document.getElementById("jump").addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ jump();
+});
+
+document.getElementById("start").addEventListener("click",()=>{
+ jump();
+});
+
+// Keyboard
+document.addEventListener("keydown",e=>{
+ if(["ArrowLeft","ArrowRight","ArrowUp"," "].includes(e.key)){
+ e.preventDefault();
+ }
+
+ if(e.key==="ArrowLeft"||e.key==="a")keys.left=true;
+ if(e.key==="ArrowRight"||e.key==="d")keys.right=true;
+
+ if(e.key===" "||e.key==="ArrowUp"||e.key==="w"){
+ if(!e.repeat)jump();
+ }
+});
+
+document.addEventListener("keyup",e=>{
+ if(e.key==="ArrowLeft"||e.key==="a")keys.left=false;
+ if(e.key==="ArrowRight"||e.key==="d")keys.right=false;
+});
+
+createLevel();
+loop();
+</script>
+</body>
+</html>
