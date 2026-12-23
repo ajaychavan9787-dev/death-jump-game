@@ -1,0 +1,17 @@
+{
+  "name": "DEATH JUMP – IMPOSSIBLE 50",
+  "short_name": "DEATH JUMP",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#b00000",
+  "icons": [
+    {
+      "src": "./logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
